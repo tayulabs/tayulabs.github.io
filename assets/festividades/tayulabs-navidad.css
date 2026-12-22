@@ -25,6 +25,7 @@
   width: clamp(198px, 23vw, 358px);
   filter: drop-shadow(0 2px 2px rgb(0 43 29 / 18%));
 }
+#tayu-navidad.tn-inset .tn-pine { width: 318px; }
 #tayu-navidad .tn-right { left: auto; right: 0; transform: scaleX(-1); }
 #tayu-navidad .tn-bulb { animation: tn-light 3.3s ease-in-out infinite alternate; }
 @keyframes tn-light { from { opacity: .58; } to { opacity: 1; } }
@@ -95,7 +96,7 @@
 }
 
 #tayu-navidad.tn-reading .tn-flight,
-body:has(.navbar.opened, .navbar .show, .navbar .collapsing, .navbar [aria-expanded="true"]) #tayu-navidad .tn-flight {
+body:has(.navbar.opened, .navbar .dropdown-menu.show, .navbar .navbar-collapse.show, .navbar .collapsing, .navbar [aria-expanded="true"]) #tayu-navidad .tn-flight {
   opacity: 0;
   visibility: hidden;
 }

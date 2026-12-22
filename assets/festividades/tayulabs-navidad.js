@@ -25,7 +25,7 @@
   ).join("");
 
   // Las agujas forman una ramita que se repite en varias capas y tonos.
-  function greenery() {
+  function greenery(inset) {
     let needles = '<path stroke="currentColor" stroke-width="2" d="M-4 0H94"/>';
     for (let i = 0; i < 18; i++) {
       const x = i * 4.8, length = 21 - i * 0.6;
@@ -58,21 +58,26 @@
           <circle cx="-5" cy="0" r="5"/><circle cx="2" cy="6" r="5.4"/><circle cx="6" cy="-4" r="5"/>
         </g>
         <g id="tn-corner">
-          ${twigs}
-          <use href="#tn-berries" x="22" y="34"/><use href="#tn-berries" x="76" y="13"/>
-          <use href="#tn-berries" transform="translate(175 8) scale(.84)"/>
-          <use href="#tn-berries" transform="translate(248 6) scale(.6)"/>
-          <g fill="#ffeab0">
-            <g transform="translate(7 66) scale(.68)">${glint}</g>
-            <g transform="translate(111 15) scale(.75)">${glint}</g>
-            <g transform="translate(211 8) scale(.55)">${glint}</g>
+          <g transform="translate(${inset ? -74 : 0} 0)">
+            ${twigs}
+            <use href="#tn-berries" x="22" y="34"/><use href="#tn-berries" x="76" y="13"/>
+            <use href="#tn-berries" transform="translate(175 8) scale(.84)"/>
+            <use href="#tn-berries" transform="translate(248 6) scale(.6)"/>
+            <g fill="#ffeab0">
+              <g transform="translate(7 66) scale(.68)">${glint}</g>
+              <g transform="translate(111 15) scale(.75)">${glint}</g>
+              <g transform="translate(211 8) scale(.55)">${glint}</g>
+            </g>
           </g>
-          <path stroke="#efbf63" stroke-width="1.4" d="M21 42V71M50 21V41M134 11V22"/>
-          <path fill="#ecac3d" d="M16 76V69H26V76M46 41V37H54V41Z"/>
-          <circle cx="21" cy="89" r="15" fill="url(#tn-ruby)"/>
-          <path fill="none" stroke="#ffdd89" stroke-width="1.7" d="M6 87 Q21 99 36 87 M8 94 Q21 103 34 94"/>
-          <ellipse cx="15.5" cy="82" rx="3.3" ry="2.2" fill="#fff" opacity=".72" transform="rotate(-35 15.5 82)"/>
-          <circle cx="50" cy="50" r="10.6" fill="url(#tn-gold)"/>
+          <path stroke="#efbf63" stroke-width="1.4" d="M134 10V22"/>
+          <g transform="translate(${inset ? 192 : 0} 0)">
+            <path stroke="#efbf63" stroke-width="1.4" d="${inset ? 'M21 9V71M50 6V41' : 'M21 42V71M50 21V41'}"/>
+            <path fill="#ecac3d" d="M16 76V69H26V76M46 41V37H54V41Z"/>
+            <circle cx="21" cy="89" r="15" fill="url(#tn-ruby)"/>
+            <path fill="none" stroke="#ffdd89" stroke-width="1.7" d="M6 87 Q21 99 36 87 M8 94 Q21 103 34 94"/>
+            <ellipse cx="15.5" cy="82" rx="3.3" ry="2.2" fill="#fff" opacity=".72" transform="rotate(-35 15.5 82)"/>
+            <circle cx="50" cy="50" r="10.6" fill="url(#tn-gold)"/>
+          </g>
           <path d="M134 19l3.4 6.4 7.2 1.1-5.2 5 .9 7.3-6.3-3.4-6.5 3.4 1.1-7.3-5.3-5 7.3-1.1Z" fill="url(#tn-gold)"/>
         </g>
       </defs>
@@ -222,6 +227,11 @@
     const next = document.documentElement.clientWidth;
     if (!root || width === next) return;
     width = next;
+    // Cuando la barra ocupa todo el ancho, dejar libres el logotipo y el botón Cloud.
+    const bar = document.querySelector(".navbar > .container")?.getBoundingClientRect();
+    const inset = !small.matches && bar && Math.min(bar.left, width - bar.right) < 70;
+    root.classList.toggle("tn-inset", Boolean(inset));
+    root.querySelector(".tn-green").innerHTML = greenery(inset);
     root.querySelector(".tn-wire").innerHTML = lights(width);
     root.querySelector(".tn-snow").innerHTML = reduced.matches ? "" : snow(width);
   }
@@ -276,7 +286,7 @@
     root.style.display = "none"; // El CSS lo muestra solo cuando esté listo.
     root.setAttribute("aria-hidden", "true");
     root.innerHTML = `<div class="tn-snow"></div>
-      <div class="tn-wire"></div>${greenery()}
+      <div class="tn-wire"></div><div class="tn-green"></div>
       <div class="tn-flight">${sleigh()}</div>`;
     document.body.appendChild(root);
     scroll();
