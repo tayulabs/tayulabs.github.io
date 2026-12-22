@@ -1,0 +1,122 @@
+/* TAYULABS • Capa de Navidad, sin alterar la posición del contenido. */
+#tayu-navidad {
+  all: initial;
+  display: block !important;
+  position: fixed;
+  inset: 0;
+  z-index: 1040;
+  overflow: hidden;
+  contain: layout paint style;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#tayu-navidad, #tayu-navidad * { pointer-events: none !important; }
+#tayu-navidad svg { display: block; overflow: visible; }
+#tayu-navidad .tn-pine,
+#tayu-navidad .tn-wire {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: auto;
+}
+#tayu-navidad .tn-lights { width: 100%; height: auto; }
+#tayu-navidad .tn-pine {
+  width: clamp(198px, 23vw, 358px);
+  filter: drop-shadow(0 2px 2px rgb(0 43 29 / 18%));
+}
+#tayu-navidad .tn-right { left: auto; right: 0; transform: scaleX(-1); }
+#tayu-navidad .tn-bulb { animation: tn-light 3.3s ease-in-out infinite alternate; }
+@keyframes tn-light { from { opacity: .58; } to { opacity: 1; } }
+
+/* Copos y nieve fina en planos con velocidades distintas. */
+#tayu-navidad .tn-snow { position: absolute; inset: 0; }
+#tayu-navidad .tn-snow span {
+  display: block;
+  position: absolute;
+  top: -25px;
+  animation: tn-fall linear infinite;
+}
+#tayu-navidad .tn-crystal { color: #f1fcff; filter: drop-shadow(0 0 1px #528ca9); }
+#tayu-navidad .tn-crystal svg { width: 100%; height: 100%; }
+#tayu-navidad .tn-dust {
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 2px #7eaac5, 0 0 5px #fff9;
+}
+@keyframes tn-fall {
+  0% { opacity: 0; transform: translate3d(0, 0, 0); }
+  10% { opacity: 0; }
+  22% { opacity: var(--alpha); }
+  38% { transform: translate3d(var(--drift), 40vh, 0) rotate(76deg); }
+  70% { transform: translate3d(calc(-.5 * var(--drift)), 74vh, 0) rotate(145deg); }
+  91% { opacity: var(--alpha); }
+  100% { opacity: 0; transform: translate3d(var(--drift), calc(100vh + 60px), 0) rotate(215deg); }
+}
+
+/* Una pasada y una pausa fuera de pantalla. Va por debajo de la barra de navegación. */
+#tayu-navidad .tn-flight {
+  position: absolute;
+  left: 0;
+  top: clamp(136px, 19vh, 220px);
+  width: clamp(252px, 25vw, 372px);
+  animation: tn-fly 34s linear -3.6s infinite;
+  transition: opacity .25s;
+}
+#tayu-navidad .tn-sleigh {
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 2px 2px rgb(20 31 36 / 22%));
+}
+@keyframes tn-fly {
+  0% { transform: translate3d(-110%, 8%, 0) rotate(-3deg); }
+  13% { transform: translate3d(calc(25vw - 80%), -5%, 0) rotate(-3deg); }
+  26% { transform: translate3d(calc(50vw - 50%), -9%, 0) rotate(2deg); }
+  39% { transform: translate3d(calc(75vw - 20%), 2%, 0) rotate(3deg); }
+  52%, 100% { transform: translate3d(calc(100vw + 10%), -7%, 0) rotate(-4deg); }
+}
+#tayu-navidad .tn-wave { transform-origin: 154px 78px; animation: tn-wave 1.1s ease-in-out infinite alternate; }
+#tayu-navidad .tn-deer { animation: tn-leap 1.6s ease-in-out infinite alternate; }
+#tayu-navidad .tn-lead { animation-delay: -.72s; }
+#tayu-navidad .tn-stride, #tayu-navidad .tn-kick {
+  transform-origin: 45px 62px;
+  animation: tn-gallop .8s ease-in-out infinite alternate;
+}
+#tayu-navidad .tn-kick { animation-direction: alternate-reverse; }
+#tayu-navidad .tn-lead .tn-stride, #tayu-navidad .tn-lead .tn-kick { animation-delay: -.4s; }
+#tayu-navidad .tn-spark { animation: tn-glitter 1.7s ease-out infinite; }
+@keyframes tn-wave { from { transform: rotate(-9deg); } to { transform: rotate(15deg); } }
+@keyframes tn-leap { from { transform: translateY(3px); } to { transform: translateY(-4px); } }
+@keyframes tn-gallop { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
+@keyframes tn-glitter {
+  0% { opacity: 0; transform: translateX(10px) scale(.4); }
+  35% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(-20px) scale(1.2); }
+}
+
+#tayu-navidad.tn-reading .tn-flight,
+body:has(.navbar.opened, .navbar .show, .navbar .collapsing, .navbar [aria-expanded="true"]) #tayu-navidad .tn-flight {
+  opacity: 0;
+  visibility: hidden;
+}
+body:has(#tayu-navidad) #tayu-halloween-overlay { display: none !important; }
+
+@media (max-width: 767px) {
+  #tayu-navidad .tn-pine { width: min(32vw, 156px); }
+  #tayu-navidad .tn-flight {
+    width: clamp(158px, 49vw, 226px);
+    top: clamp(96px, 15vh, 146px);
+    animation-duration: 27s;
+    animation-delay: -3.4s;
+  }
+}
+@media (max-height: 480px) {
+  #tayu-navidad .tn-flight { top: 106px; width: 154px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #tayu-navidad * { animation: none !important; transition: none !important; }
+  #tayu-navidad .tn-flight { display: none; }
+}
+@media print {
+  #tayu-navidad { display: none !important; }
+}
