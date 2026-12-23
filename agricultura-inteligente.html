@@ -66,6 +66,8 @@
 @keyframes tayu-typewriter-blink{50%{opacity:0}}
 @media(prefers-reduced-motion:reduce){.tayu-page .tw-hero h1 .tayu-typewriter-live::after{animation:none;display:none}}
 </style>
+<link rel="stylesheet" href="/assets/idiomas/selector.css?v=1">
+<script defer src="/assets/idiomas/selector.js?v=1" data-catalog="site"></script>
 </head><body><section class="menu menu2 cid-uUvM84lxjn" data-bs-version="5.1" id="menu-5-uUvM84lxjn" once="menu">
 <nav class="navbar navbar-dropdown navbar-fixed-top navbar-expand-lg">
 <div class="container">
@@ -193,6 +195,12 @@
   }
   if(motion.addEventListener)motion.addEventListener("change",start);
   else if(motion.addListener)motion.addListener(start);
+  var spanishWords=words.slice(), spanishTitle=original;
+  document.addEventListener('tayu:language',function(event){
+    words=spanishWords.map(event.detail.t);
+    original=event.detail.t(spanishTitle);
+    start();
+  });
   start();
 })();
 </script>

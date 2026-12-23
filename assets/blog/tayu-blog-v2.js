@@ -40,7 +40,7 @@ function render(posts){
   const link="blog/"+slug(p.slug)+".html";
   const image=p.cover?'<img loading="lazy" src="'+esc(p.cover)+'" alt="'+esc(p.coverAlt||p.titulo)+'">':'<div style="height:100%;display:grid;place-items:center;background:radial-gradient(circle at 80% 25%,#4b912f,#183a23);color:white;font:2rem Anton,Impact,sans-serif;padding:25px;text-align:center">TAYULABS</div>';
   const date=p.fecha?new Date(p.fecha+"T12:00:00").toLocaleDateString("es-EC",{day:"numeric",month:"short",year:"numeric"}):"";
-  return '<article class="tb-card" data-category="'+esc(p.categoria||"Noticias")+'"><figure><a href="'+link+'">'+image+'</a></figure><div class="tb-card-body"><span class="tb-label">'+esc(p.categoria||"Noticias")+'</span><h3><a href="'+link+'">'+esc(p.titulo)+'</a></h3><p>'+esc(p.resumen)+'</p><div class="tb-card-foot"><span class="tb-date">'+esc(date)+'</span><a href="'+link+'" style="color:#284a18">Leer historia ↗</a></div></div></article>';
+  return '<article class="tb-card" data-category="'+esc(p.categoria||"Noticias")+'"><figure><a href="'+link+'">'+image+'</a></figure><div class="tb-card-body"><span class="tb-label">'+esc(p.categoria||"Noticias")+'</span><h3><a href="'+link+'">'+esc(p.titulo)+'</a></h3><p>'+esc(p.resumen)+'</p><div class="tb-card-foot"><span class="tb-date" data-iso="'+esc(p.fecha)+'">'+esc(date)+'</span><a href="'+link+'" style="color:#284a18">Leer historia ↗</a></div></div></article>';
  }).join("");
  const featured=all.find(p=>p.destacado);
  if(featureSection)featureSection.hidden=!featured;
