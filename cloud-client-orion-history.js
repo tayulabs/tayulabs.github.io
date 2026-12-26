@@ -2,6 +2,12 @@
  * No customer-specific data or credentials belong in this public source. */
 (function(root){
 'use strict';
+const G=root.OrionGeometry || (typeof module==='object'&&module.exports?require('./cloud-client-orion-geometry.js'):null);
+const t=s=>root.OrionUI?.t(s)??s;
+const lotList=(lots,p)=>G?.lotNames(lots,p)||[];
+const lotText=(lots,p)=>lotList(lots,p).join(' | ')||t('Sin lote');
+const replayLabel='Datos de ejemplo · recorridos históricos reproducidos; perfiles, batería y eventos simulados.';
+const generatedLabel='Datos de ejemplo · día 21: recorrido histórico reproducido; días 22–23: recorridos generados. Perfiles, baterías y eventos simulados.';
 const palette=['#f59e0b','#0ea5e9','#ec4899','#16a34a','#f97316','#8b5cf6','#dc2626','#0d9488','#d946ef','#2563eb','#84cc16','#eab308','#fb7185','#64748b'];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const numeric=v=>v===null||v===undefined||v===''?null:Number.isFinite(Number(v))?Number(v):null;
@@ -19,7 +25,7 @@ function trackStyle(id,focused){
 }
 const color=(value,fallback)=>/^#[0-9a-f]{6}$/i.test(String(value))?value:fallback;
 const dateKey=(ts)=>{const d=new Date(ts);if(!Number.isFinite(d.valueOf()))return'';return new Date(d.valueOf()-5*3600000).toISOString().slice(0,10)};
-const formatTime=(ts)=>new Date(ts).toLocaleString('es-EC',{timeZone:'America/Guayaquil',hour12:false});
+const formatTime=(ts)=>new Date(ts).toLocaleString(root.OrionUI?.locale()||'es-EC',{timeZone:'America/Guayaquil',hour12:false});
 function bounds(from,to) {
   if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)throw Error('Selecciona un rango de fechas válido.');
   const a=new Date(from+'T00:00:00-05:00'),b=new Date(to+'T23:59:59.999-05:00');
@@ -38,16 +44,16 @@ function validateDemo(d) {
   const points=d.points.map(p=>{
     const xy=position(p),time=new Date(p.timestamp),bat=numeric(p.battery_pct);
     if(!xy||!ids.has(p.operator_id)||!Number.isFinite(time.valueOf())||bat===null||bat<0||bat>100||p.simulated!==true)throw Error('Punto demo no válido.');
-    return{...xy,id:p.operator_id,time:time.toISOString(),battery:bat,event:p.event==='enfunde_simulado'?'ENFUNDE SIMULADO':'POSICIÓN',sourceDate:String(p.source_date||''),simulated:true};
+    return{...xy,id:p.operator_id,time:time.toISOString(),battery:bat,event:p.event==='enfunde_simulado'?'ENFUNDE SIMULADO':'POSICIÓN',sourceDate:String(p.source_date||''),origin:p.position_origin==='synthetic'?'synthetic':'historical_replay',simulated:true};
   }).sort((a,b)=>a.time.localeCompare(b.time));
   if(!points.length)throw Error('No hay puntos en el archivo.');
-  return{site:{...site,name:String(d.site.name||'Finca')},operators,points};
+  return{site:{...site,name:String(d.site.name||'Finca')},operators,points,exampleRevision:d.example_revision, lots:G?.hasValidLots(d.lots)?d.lots:[],lotsRevision:Number.isSafeInteger(d.lots_revision)&&d.lots_revision>=0?d.lots_revision:0};
 }
 function csvCell(v){let t=String(v??'');if(/^[=+@\-]/.test(t)&&!/^[-+]?[0-9]+(\.[0-9]+)?$/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';}
-function csv(operators,points,mode) {
+function csv(operators,points,mode,lots=[]) {
   const by=new Map(operators.map(o=>[o.id,o]));
-  const rows=[['operador','equipo','fecha_hora_Ecuador','latitud','longitud','bateria_pct','evento','tipo_dato','fecha_original']];
-  for(const p of points)rows.push([by.get(p.id)?.name||displayId(p.id,p.simulated),displayId(p.id,p.simulated),formatTime(p.time),p.lat,p.lon,p.battery,p.event,p.simulated?'DATOS DE EJEMPLO (recorrido histórico reproducido; perfil, batería y eventos simulados)':'TELEMETRÍA',p.sourceDate||'']);
+  const rows=[['operador','equipo','fecha_hora_Ecuador','latitud','longitud','bateria_pct','evento','lote','origen_posicion','tipo_dato','fecha_original'].map(t)];
+  for(const p of points)rows.push([by.get(p.id)?.name||displayId(p.id,p.simulated),displayId(p.id,p.simulated),formatTime(p.time),p.lat,p.lon,p.battery,t(p.event),lotText(lots,p),t(p.simulated?(p.origin==='synthetic'?'generado':'histórico reproducido'):'Telemetría'),t(p.simulated?(p.origin==='synthetic'?'DATOS DE EJEMPLO (posición generada; perfil, batería y eventos simulados)':'DATOS DE EJEMPLO (recorrido histórico reproducido; perfil, batería y eventos simulados)'):'TELEMETRÍA'),p.sourceDate||'']);
   return '\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
 }
 function groupTracks(points){const groups=new Map();for(const p of points){const k=p.id+'|'+dateKey(p.time);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(p);}return groups;}
@@ -59,7 +65,7 @@ function parseTelemetry(row,id){const p=row?.payload||{},xy=position(p),time=new
 const isOrion=d=>[d.profile_key,d.device_type,d.profile_name,d.name].some(x=>/ori[oó]n/i.test(String(x||'')));
 const api=()=>root.__tayuApi;
 const asArray=x=>Array.isArray(x)?x:[];
-const state={sites:[],sitesLoading:false,sitesLoaded:false,map:null,layer:null,demo:null,mode:'real',operators:[],points:[],selected:new Set(),custom:new Map(),busy:false,request:0,visible:false,realSignature:'',status:'',modeEpoch:0,savedDemo:null,savedDemoLoading:false,savedDemoLoaded:false,serverDemoSiteId:null,colorWrites:new Map(),focusedId:null,mapHost:null,mapResize:null,mapWidth:0,mapHeight:0,mapPendingFit:true};
+const state={sites:[],sitesLoading:false,sitesLoaded:false,map:null,layer:null,demo:null,mode:'real',operators:[],points:[],selected:new Set(),custom:new Map(),busy:false,request:0,visible:false,realSignature:'',status:'',modeEpoch:0,savedDemo:null,savedDemoLoading:false,savedDemoLoaded:false,serverDemoSiteId:null,colorWrites:new Map(),focusedId:null,mapHost:null,mapResize:null,mapWidth:0,mapHeight:0,mapPendingFit:true,lotEditor:null};
 const widgetMaps=new Map();
 const byId=id=>document.getElementById(id);
 const el=()=>byId('orionHistoryPanel');
@@ -94,7 +100,8 @@ async function loadStoredDemo(){
       const parsed=validateDemo(response.demo);
       const colors=new Map();
       for(const o of parsed.operators){const c=response.colors?.[o.id];if(/^#[0-9a-f]{6}$/i.test(String(c)))colors.set(o.id,c);}
-      state.savedDemo={data:parsed,siteId:response.site_id,colors};
+      state.savedDemo={data:parsed,siteId:response.site_id,colors,lots:parsed.lots,lotsRevision:parsed.lotsRevision,lotsSupported:response.lots_supported===true,lotsCanEdit:response.lots_can_edit===true};
+      root.OrionUI?.initLanguage(response.site_id,languageChanged);
       mount();
       root.__tayuOrionSyncStatus?.();
       // mount() initializes the assigned history, including when the view is created later.
@@ -106,6 +113,17 @@ async function loadStoredDemo(){
     state.savedDemoLoaded=true;
     console.warn('ORION demonstration service unavailable:',error?.message||'request failed');
   }finally{state.savedDemoLoading=false;}
+}
+function activeLots(){return state.savedDemo?.lots||[];}
+function languageChanged(){
+  if(!el())return;setStatus(state.status);render(false);state.lotEditor?.refresh();
+}
+async function saveLots(lots,revision){
+  if(!hasAssignedDemo()||!state.savedDemo.lotsCanEdit||!state.savedDemo.lotsSupported||!G?.hasValidLots(lots)||typeof root.__tayuApiPost!=='function')throw Error('Not authorized');
+  const assignment=state.savedDemo;
+  const result=await root.__tayuApiPost('/orion/demo/lots',{site_id:assignment.siteId,revision,lots});
+  if(state.savedDemo!==assignment||!G.hasValidLots(result?.lots)||!Number.isSafeInteger(result?.revision)||result.revision!==revision+1)throw Error('Invalid lot response');
+  assignment.lots=result.lots;assignment.lotsRevision=result.revision;
 }
 function persistDemoColor(id,value){
   const siteId=state.serverDemoSiteId;
@@ -185,6 +203,13 @@ function applyStyles(){if(byId('orionHistoryStyle'))return;const style=document.
 #orionHistoryPanel .orion-kpi{padding:12px;border:1px solid var(--border,#aaa);border-radius:12px}
 #orionHistoryPanel .orion-kpi small{display:block;color:var(--muted,#666)}#orionHistoryPanel .orion-kpi b{font-size:20px}
 #orionHistoryPanel .orion-detail{margin-top:12px;line-height:1.6;font-size:13px}
+#orionHistoryPanel .orion-lot-controls{position:absolute;z-index:1000;right:10px;top:10px;background:var(--panel,#fff);color:var(--text,#18221b);border:1px solid #9aa69b;padding:9px;border-radius:9px;display:grid;gap:5px;width:min(220px,calc(100% - 65px));box-shadow:0 2px 10px #0003;font-size:12px;line-height:1.25}
+#orionHistoryPanel .orion-lot-controls select,#orionHistoryPanel .orion-lot-controls input{font:inherit;width:100%;padding:6px;border:1px solid #aab5a8;border-radius:5px;background:var(--panel,#fff);color:inherit}
+#orionHistoryPanel .orion-lot-buttons{display:flex;flex-wrap:wrap;gap:4px}
+#orionHistoryPanel .orion-lot-buttons button{font:inherit;font-weight:600;padding:6px 7px;border-radius:5px;border:1px solid #afc1ad;background:var(--panel2,#f3f7f2);color:inherit;cursor:pointer}
+#orionHistoryPanel .orion-lot-buttons button:disabled{opacity:.45;cursor:default}
+#orionHistoryPanel .orion-lot-vertex{background:#fde047;border:2px solid #172554;border-radius:50%}
+#orionHistoryPanel .orion-lot-tooltip{font-weight:700;background:#152818d9;color:#fff;border:1px solid #ffffff90;box-shadow:none}
 @media(max-width:900px){#orionHistoryPanel .orion-grid{grid-template-columns:1fr}#orionHistoryPanel .orion-map{height:440px}}
 @media(max-width:560px){#orionHistoryPanel .orion-kpis{grid-template-columns:repeat(2,1fr)}#orionHistoryPanel .orion-map{height:350px}}
 `;document.head.append(style);}
@@ -194,14 +219,14 @@ function mount(){
   const section=byId('bananeras');if(!section)return;
   applyStyles();const legacy=byId('bananaSatelliteMap')?.closest('.dashboard-layout');if(legacy)legacy.style.display='none';
   const panel=document.createElement('div');panel.id='orionHistoryPanel';panel.className='card';panel.style.marginTop='16px';
-  panel.innerHTML=`<div class="module-header"><div><h3>Seguimiento y enfunde</h3><p class="hint">Posiciones GPS, recorridos y eventos por operador.</p></div></div>
+  panel.innerHTML=`<div class="module-header"><div><h3 data-orion-i18n="Seguimiento y enfunde">Seguimiento y enfunde</h3><p class="hint" data-orion-i18n="Posiciones GPS, recorridos y eventos por operador.">Posiciones GPS, recorridos y eventos por operador.</p></div></div>
   <div id="orionMode"><p class="orion-mode-label" id="orionModeLabel">Datos de ejemplo · recorridos históricos reproducidos; perfiles, batería y eventos simulados.</p><div class="orion-toolbar">
-    <label>Desde<input type="date" id="orionFrom"></label><label>Hasta<input type="date" id="orionTo"></label>
-    <button type="button" class="btn" id="orionQuery">Consultar fechas</button><button type="button" class="btn ghost" id="orionCsv">Descargar CSV</button>
+    <label><span data-orion-i18n="Desde">Desde</span><input type="date" id="orionFrom"></label><label><span data-orion-i18n="Hasta">Hasta</span><input type="date" id="orionTo"></label>
+    <button type="button" class="btn" id="orionQuery" data-orion-i18n="Consultar fechas">Consultar fechas</button><button type="button" class="btn ghost" id="orionCsv" data-orion-i18n="Descargar CSV">Descargar CSV</button>
     </div>
     <p class="hint" id="orionStatus" role="status" aria-live="polite"></p>
     <div class="orion-kpis" id="orionKpis"></div>
-    <div class="orion-grid"><div id="orionHistoryMap" class="orion-map"></div><div><h4>Operadores</h4><p class="hint">Selecciona un operador para enfocar su recorrido. Esc restaura la vista. Usa el círculo para cambiar el color.</p><div class="orion-list" id="orionList"></div><div class="orion-detail" id="orionDetail">Selecciona un operador.</div></div></div>
+    <div class="orion-grid"><div id="orionHistoryMap" class="orion-map"></div><div><h4 data-orion-i18n="Operadores">Operadores</h4><p class="hint" data-orion-i18n="Selecciona un operador para enfocar su recorrido. Esc restaura la vista. Usa el círculo para cambiar el color.">Selecciona un operador para enfocar su recorrido. Esc restaura la vista. Usa el círculo para cambiar el color.</p><div class="orion-list" id="orionList"></div><div class="orion-detail" id="orionDetail">Selecciona un operador.</div></div></div>
   </div>`;
   section.insertBefore(panel,legacy||null);
   byId('orionQuery').onclick=query;
@@ -209,10 +234,12 @@ function mount(){
   // Always initialize from the private assignment, even after the host application remounts.
   state.visible=sectionVisible();
   startDemo(state.savedDemo.data,state.savedDemo);
+  root.OrionUI?.refreshLanguage();
 }
-function setStatus(t){state.status=t;if(byId('orionStatus'))byId('orionStatus').textContent=t;}
+function setStatus(message){state.status=message;const count=String(message).match(/^(\d+) posiciones en el periodo seleccionado\.$/);if(byId('orionStatus'))byId('orionStatus').textContent=count?count[1]+' '+t('posiciones en el periodo seleccionado.'):t(message);}
 function sectionVisible(){const section=byId('bananeras');return Boolean(section?.classList.contains('active')&&section.style.display!=='none');}
 function releaseMap(){
+  state.lotEditor?.destroy();state.lotEditor=null;
   state.mapResize?.disconnect();state.mapResize=null;
   if(state.map)state.map.remove();
   state.map=null;state.layer=null;state.mapHost=null;state.mapWidth=0;state.mapHeight=0;state.mapPendingFit=true;
@@ -224,6 +251,7 @@ function hasMap(){
   if(!host||!root.L||!state.visible||!hostSize(host))return false;
   if(!state.map){
     state.map=mapInit(host,true);state.mapHost=host;state.layer=root.L.layerGroup().addTo(state.map);state.mapPendingFit=true;
+    if(root.OrionUI?.makeLotEditor&&G)state.lotEditor=root.OrionUI.makeLotEditor({map:state.map,L:root.L,host,getLots:activeLots,getRevision:()=>state.savedDemo?.lotsRevision||0,canEdit:()=>Boolean(state.savedDemo?.lotsCanEdit),supported:()=>Boolean(state.savedDemo?.lotsSupported),save:saveLots,notify:setStatus,redraw:()=>{renderDetail();draw(false);}});
     if(typeof root.ResizeObserver==='function'){
       state.mapResize=new root.ResizeObserver(()=>{if(state.mapHost===host&&sectionVisible())syncMapSize();});
       state.mapResize.observe(host);
@@ -252,7 +280,7 @@ function fitTracks(){
 function getColor(o){return color(state.custom.get(o.id),o.color);}
 function visiblePoints(){return state.points.filter(p=>state.selected.has(p.id));}
 function setOperators(ops,reset=false){const previous=new Set(state.operators.map(o=>o.id));state.operators=ops;if(reset)state.selected=new Set(ops.map(o=>o.id));else for(const o of ops)if(!previous.has(o.id))state.selected.add(o.id);}
-function updateMode(){byId('orionMode').dataset.mode=state.mode;byId('orionModeLabel').textContent=state.mode==='demo'?'Datos de ejemplo · recorridos históricos reproducidos; perfiles, batería y eventos simulados.':'Telemetría · datos recibidos de los dispositivos';}
+function updateMode(){byId('orionMode').dataset.mode=state.mode;byId('orionModeLabel').textContent=t(state.mode==='demo'?(state.demo?.exampleRevision===2?generatedLabel:replayLabel):'Telemetría · datos recibidos de los dispositivos');}
 function startDemo(d,stored=null){
   state.modeEpoch++;state.demo=d;state.mode='demo';state.live=false;state.serverDemoSiteId=stored?.siteId||null;state.custom=new Map(stored?.colors||[]);state.focusedId=null;setOperators(d.operators,true);byId('orionFrom').value=dateKey(d.points[0].time);byId('orionTo').value=dateKey(d.points.at(-1).time);query();
 }
@@ -278,16 +306,16 @@ async function query(){
   }finally{if(request===state.request){state.busy=false;if(byId('orionQuery'))byId('orionQuery').disabled=false;}}
 }
 function render(fit){if(!el())return;updateMode();const ops=state.operators,pts=visiblePoints();const n=new Set(pts.map(p=>p.id)).size;const batteries=pts.map(p=>p.battery).filter(v=>v!==null);const count=pts.filter(p=>p.event.startsWith('ENFUNDE')).length;
-  byId('orionKpis').innerHTML=[['Operadores con puntos',n+' / '+ops.length],['Posiciones',pts.length],['Batería mínima',batteries.length?Math.min(...batteries)+'%':'—'],['Eventos de enfunde',count]].map(([l,v])=>'<div class="orion-kpi"><small>'+esc(l)+'</small><b>'+esc(v)+'</b></div>').join('');
+  byId('orionKpis').innerHTML=[['Operadores con puntos',n+' / '+ops.length],['Posiciones',pts.length],['Batería mínima',batteries.length?Math.min(...batteries)+'%':'—'],['Eventos de enfunde',count]].map(([l,v])=>'<div class="orion-kpi"><small>'+esc(t(l))+'</small><b>'+esc(v)+'</b></div>').join('');
   const list=byId('orionList');list.innerHTML='';
   for(const o of ops){const records=state.points.filter(p=>p.id===o.id),last=records.reduce((a,p)=>!a||p.time>a.time?p:a,null);const row=document.createElement('div');row.className='orion-row'+(state.focusedId===o.id?' is-focused':'');row.dataset.id=o.id;row.style.setProperty('--orion-operator-color',getColor(o));
-    const check=document.createElement('input');check.type='checkbox';check.checked=state.selected.has(o.id);check.setAttribute('aria-label','Mostrar recorrido '+o.name);check.onchange=()=>{if(check.checked)state.selected.add(o.id);else {state.selected.delete(o.id);if(state.focusedId===o.id)state.focusedId=null;}render(false);};
-    const picker=document.createElement('input');picker.type='color';picker.className='orion-color';picker.value=getColor(o);picker.setAttribute('aria-label','Color de '+o.name);picker.oninput=()=>{state.custom.set(o.id,picker.value);row.style.setProperty('--orion-operator-color',picker.value);draw(false);};picker.onchange=()=>{persistDemoColor(o.id,picker.value);};
+    const check=document.createElement('input');check.type='checkbox';check.checked=state.selected.has(o.id);check.setAttribute('aria-label',t('Mostrar recorrido')+' '+o.name);check.onchange=()=>{if(check.checked)state.selected.add(o.id);else {state.selected.delete(o.id);if(state.focusedId===o.id)state.focusedId=null;}render(false);};
+    const picker=document.createElement('input');picker.type='color';picker.className='orion-color';picker.value=getColor(o);picker.setAttribute('aria-label',t('Color de')+' '+o.name);picker.oninput=()=>{state.custom.set(o.id,picker.value);row.style.setProperty('--orion-operator-color',picker.value);draw(false);};picker.onchange=()=>{persistDemoColor(o.id,picker.value);};
     const btn=document.createElement('button');btn.type='button';btn.innerHTML='<b>'+esc(o.name)+'</b><br><small>'+esc(displayId(o.id,state.mode==='demo'))+'</small>';btn.setAttribute('aria-pressed',String(state.focusedId===o.id));btn.onclick=()=>focus(o);row.onclick=e=>{if(!e.target.closest('button,input'))focus(o);};
     const stat=document.createElement('span');stat.textContent=last?.battery==null?'—':last.battery+'%';
     row.append(check,picker,btn,stat);list.append(row);
   }
-  if(!ops.length)list.textContent='No hay operadores ORIÓN asignados.';
+  if(!ops.length)list.textContent=t('No hay operadores ORIÓN asignados.');
   renderDetail();
   draw(fit);
 }
@@ -298,8 +326,10 @@ function focus(o){
 }
 function renderDetail(operator){
   const o=operator||state.operators.find(o=>o.id===state.focusedId),d=byId('orionDetail');
-  if(!o){d.textContent='Selecciona un operador.';return;}
-  const pts=state.points.filter(p=>p.id===o.id).sort((a,b)=>a.time.localeCompare(b.time)),last=pts.at(-1);d.innerHTML='<strong>'+esc(o.name)+'</strong><br>Equipo: '+esc(displayId(o.id,state.mode==='demo'))+(o.age!==null&&o.age!==undefined?'<br>Edad'+(state.mode==='demo'?' ficticia':'')+': '+esc(o.age)+' años':'')+'<br>Puntos: '+pts.length+'<br>Enfundes'+(state.mode==='demo'?' simulados':'')+': '+pts.filter(p=>p.event.startsWith('ENFUNDE')).length+(last?'<br>Última posición del periodo: '+esc(formatTime(last.time))+'<br>'+esc(last.lat.toFixed(6))+', '+esc(last.lon.toFixed(6))+'<br>Batería: '+esc(last.battery==null?'—':last.battery+'%'):'<br>Sin registros en el periodo.');
+  if(!o){d.textContent=t('Selecciona un operador.');return;}
+  const pts=state.points.filter(p=>p.id===o.id).sort((a,b)=>a.time.localeCompare(b.time)),last=pts.at(-1);
+  const line=(label,value)=>'<br>'+esc(t(label))+': '+esc(value);
+  d.innerHTML='<strong>'+esc(o.name)+'</strong>'+line('Equipo',displayId(o.id,state.mode==='demo'))+(o.age!=null?line(state.mode==='demo'?'Edad ficticia':'Edad',o.age+' '+t('años')):'')+line('Puntos',pts.length)+line(state.mode==='demo'?'Enfundes simulados':'Enfundes',pts.filter(p=>p.event.startsWith('ENFUNDE')).length)+(last?line('Última posición del periodo',formatTime(last.time))+'<br>'+esc(last.lat.toFixed(6))+', '+esc(last.lon.toFixed(6))+line('Batería',last.battery==null?'—':last.battery+'%')+line('Lotes que contienen la última posición',lotText(activeLots(),last)):'<br>'+esc(t('Sin registros en el periodo.')));
 }
 function clearFocus(){if(!state.focusedId)return;state.focusedId=null;render(true);}
 
@@ -308,7 +338,7 @@ function draw(fit){
   if(!hasMap())return;
   state.layer.clearLayers();
   const pts=visiblePoints(),ops=new Map(state.operators.map(o=>[o.id,o])),site=state.mode==='demo'?state.demo?.site:realSite();
-  if(site){root.L.marker([site.lat,site.lon]).bindPopup(popup(state.mode==='demo'?'Ubicación de la finca':site.name,['Ubicación registrada'])).addTo(state.layer);}
+  if(site){root.L.marker([site.lat,site.lon]).bindPopup(popup(state.mode==='demo'?t('Ubicación de la finca'):site.name,[t('Ubicación registrada')])).addTo(state.layer);}
   // Draw the selected operator last so intersecting muted paths remain behind it.
   const routes=[...groupTracks(pts).values()].sort((a,b)=>Number(a[0].id===state.focusedId)-Number(b[0].id===state.focusedId));
   for(const route of routes){
@@ -317,16 +347,16 @@ function draw(fit){
     const c=getColor(o),style=trackStyle(o.id,state.focusedId),path=route.map(p=>[p.lat,p.lon]);
     if(path.length>1)root.L.polyline(path,{color:c,weight:style.weight,opacity:style.opacity}).addTo(state.layer);
     for(const p of route){
-      root.L.circleMarker([p.lat,p.lon],{radius:p.event.startsWith('ENFUNDE')?5:3,color:c,weight:1,opacity:style.opacity,fillColor:c,fillOpacity:style.fillOpacity}).bindPopup(popup(o.name,[displayId(o.id,p.simulated),formatTime(p.time),p.lat.toFixed(6)+', '+p.lon.toFixed(6),'Batería: '+(p.battery==null?'—':p.battery+'%'),p.event,p.simulated?'Datos de ejemplo · posición histórica reproducida':'Telemetría'])).addTo(state.layer);
+      root.L.circleMarker([p.lat,p.lon],{radius:p.event.startsWith('ENFUNDE')?5:3,color:c,weight:1,opacity:style.opacity,fillColor:c,fillOpacity:style.fillOpacity}).bindPopup(popup(o.name,[displayId(o.id,p.simulated),formatTime(p.time),p.lat.toFixed(6)+', '+p.lon.toFixed(6),t('Batería')+': '+(p.battery==null?'—':p.battery+'%'),t(p.event),t('Lote')+': '+lotText(activeLots(),p),t(p.simulated?(p.origin==='synthetic'?'Datos de ejemplo · posición generada':'Datos de ejemplo · posición histórica reproducida'):'Telemetría')])).addTo(state.layer);
     }
   }
   syncMapSize();
 }
-function download(){const points=visiblePoints();if(!points.length){setStatus('No hay registros seleccionados para exportar.');return;}const blob=new Blob([csv(state.operators,points,state.mode)],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ORION-'+(state.mode==='demo'?'EJEMPLO-':'')+(state.live?'ultima-posicion':byId('orionFrom').value+'_'+byId('orionTo').value)+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+function download(){const points=visiblePoints();if(!points.length){setStatus('No hay registros seleccionados para exportar.');return;}const blob=new Blob([csv(state.operators,points,state.mode,activeLots())],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ORION-'+(state.mode==='demo'?'EJEMPLO-':'')+(state.live?'ultima-posicion':byId('orionFrom').value+'_'+byId('orionTo').value)+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
 function tick(){
   if(!authorized()||!allowed())return;
   if(!hasAssignedDemo()){loadStoredDemo();return;}
-  loadSites().catch(()=>{});renderDashboardMaps();mount();if(!el())return;
+  loadSites().catch(()=>{});renderDashboardMaps();mount();root.OrionUI?.refreshLanguage();if(!el())return;
   const v=sectionVisible();
   if(v&&!state.visible){state.visible=true;draw(true);}
   else if(!v){state.visible=false;state.mapWidth=0;state.mapHeight=0;}
@@ -337,7 +367,8 @@ const exports={position,dateKey,bounds,validateDemo,csv,groupTracks,parseTelemet
 if(typeof module==='object'&&module.exports){module.exports=exports;return;}
 root.AmeliaOrion={hasAssignedDemo,get renderDashboardMaps(){return hasAssignedDemo()?renderDashboardMaps:undefined;}};
 const boot=()=>{tick();setInterval(()=>{try{tick();}catch(e){console.warn('ORION:',e.message);}},2500);};
-root.addEventListener('keydown',e=>{if(e.key==='Escape'&&state.visible&&hasAssignedDemo()&&state.focusedId){clearFocus();}});
+root.addEventListener('keydown',e=>{if(e.key==='Escape'&&state.visible&&hasAssignedDemo()){if(state.lotEditor?.cancel())return;if(state.focusedId)clearFocus();}});
 root.addEventListener('tayu:client-access-ready',()=>{state.sitesLoaded=false;tick();});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })(typeof window!=='undefined'?window:globalThis);
+
