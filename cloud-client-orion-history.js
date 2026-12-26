@@ -58,13 +58,14 @@ const byId=id=>document.getElementById(id);
 const el=()=>byId('orionHistoryPanel');
 const allowed=()=>typeof root.__tayuModuleEnabled==='function'&&root.__tayuModuleEnabled('bananeras');
 const authorized=()=>Boolean(root.__tayuEntryKeycloak?.authenticated&&root.__tayuClientAccess);
+function hasAssignedDemo(){return Boolean(authorized()&&allowed()&&state.savedDemo);}
 function permittedSite(site) {
   const a=root.__tayuClientAccess;
   if(!a)return false;
   return !a.site_restricted||asArray(a.site_ids).some(id=>String(id)===String(site.id));
 }
 async function loadSites(){
-  if(!authorized()||state.sitesLoading||state.sitesLoaded||typeof api()!=='function')return;
+  if(!hasAssignedDemo()||state.sitesLoading||state.sitesLoaded||typeof api()!=='function')return;
   state.sitesLoading=true;
   try{
     const access=root.__tayuClientAccess,role=String(access.role||'').toLowerCase();
@@ -78,7 +79,7 @@ async function loadSites(){
   renderDashboardMaps();if(state.map&&state.points.length===0)draw(true);
 }
 async function loadStoredDemo(){
-  if(!authorized()||!allowed()||!el()||state.savedDemoLoading||state.savedDemoLoaded||typeof api()!=='function')return;
+  if(!authorized()||!allowed()||state.savedDemoLoading||state.savedDemoLoaded||typeof api()!=='function')return;
   state.savedDemoLoading=true;
   try{
     const response=await api()('/orion/demo');
@@ -87,8 +88,10 @@ async function loadStoredDemo(){
       const colors=new Map();
       for(const o of parsed.operators){const c=response.colors?.[o.id];if(/^#[0-9a-f]{6}$/i.test(String(c)))colors.set(o.id,c);}
       state.savedDemo={data:parsed,siteId:response.site_id,colors};
-      if(state.mode==='real')startDemo(parsed,state.savedDemo);
-      updateMode();
+      mount();
+      if(el()&&state.mode==='real')startDemo(parsed,state.savedDemo);
+      if(el())updateMode();
+      loadSites().catch(()=>{});
     }
     state.savedDemoLoaded=true;
   }catch(error){
@@ -132,7 +135,7 @@ function mapInit(host){
 }
 function popup(title,lines){const box=document.createElement('div'),h=document.createElement('strong');h.textContent=title;box.append(h);for(const text of lines){const d=document.createElement('div');d.textContent=text;box.append(d);}return box;}
 function renderDashboardMaps(){
-  if(!root.L)return;
+  if(!hasAssignedDemo()||!root.L)return;
   for(const [host,s] of widgetMaps)if(!host.isConnected){s.map.remove();widgetMaps.delete(host);}
   const real=asArray(root.__tayuLastTelemetry),all=asArray(root.__tayuRealDevices),byKey=new Map(all.map(d=>[String(d.device_key),d]));
   const devices=new Map();
@@ -142,7 +145,11 @@ function renderDashboardMaps(){
     let s=widgetMaps.get(host);
     if(!s){
       // Never initialize a second Leaflet map over the old one.
-      if(host._leaflet_id)continue;
+      if(host._leaflet_id){
+        const oldMap=host.__tayuLegacyLeaflet;
+        if(typeof oldMap?.remove!=='function')continue;
+        oldMap.remove();delete host.__tayuLegacyLeaflet;
+      }
       const map=mapInit(host);s={map,layer:root.L.layerGroup().addTo(map),signature:null};widgetMaps.set(host,s);
     }
     if(s.signature===signature)continue;s.signature=signature;s.layer.clearLayers();const xy=[];
@@ -171,7 +178,7 @@ function applyStyles(){if(byId('orionHistoryStyle'))return;const style=document.
 @media(max-width:560px){#orionHistoryPanel .orion-kpis{grid-template-columns:repeat(2,1fr)}#orionHistoryPanel .orion-map{height:350px}}
 `;document.head.append(style);}
 function mount(){
-  if(el()||!authorized()||!allowed())return;
+  if(el()||!hasAssignedDemo())return;
   const section=byId('bananeras');if(!section)return;
   applyStyles();const legacy=byId('bananaSatelliteMap')?.closest('.dashboard-layout');if(legacy)legacy.style.display='none';
   const panel=document.createElement('div');panel.id='orionHistoryPanel';panel.className='card';panel.style.marginTop='16px';
@@ -179,7 +186,7 @@ function mount(){
   <div id="orionMode"><p class="orion-mode-label" id="orionModeLabel">TELEMETRÍA</p><div class="orion-toolbar">
     <label>Desde<input type="date" id="orionFrom"></label><label>Hasta<input type="date" id="orionTo"></label>
     <button type="button" class="btn" id="orionQuery">Consultar fechas</button><button type="button" class="btn ghost" id="orionCsv">Descargar CSV</button>
-    <button type="button" class="btn ghost" id="orionImport">Cargar demo (JSON)</button><input type="file" accept=".json,application/json" id="orionFile" hidden>
+    
     <button type="button" class="btn ghost" id="orionSavedDemo" hidden>Abrir demo guardada</button><button type="button" class="btn ghost" id="orionExitDemo" hidden>Salir de demo</button></div>
     <p class="hint" id="orionStatus" role="status" aria-live="polite"></p>
     <div class="orion-kpis" id="orionKpis"></div>
@@ -190,8 +197,6 @@ function mount(){
   byId('orionLive').onclick=()=>{if(state.mode==='demo'){query();return;}showLatest(true);};
   byId('orionQuery').onclick=query;
   byId('orionCsv').onclick=download;
-  byId('orionImport').onclick=()=>byId('orionFile').click();
-  byId('orionFile').onchange=async e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;try{if(f.size>12000000)throw Error('Archivo demasiado grande.');startDemo(validateDemo(JSON.parse(await f.text())));}catch(err){setStatus('No se cargó: '+err.message);}};
   byId('orionSavedDemo').onclick=()=>{if(state.savedDemo)startDemo(state.savedDemo.data,state.savedDemo);};
   byId('orionExitDemo').onclick=()=>{state.modeEpoch++;state.mode='real';state.demo=null;state.serverDemoSiteId=null;state.custom.clear();state.selected.clear();state.realSignature='';byId('orionFrom').value=today;byId('orionTo').value=today;showLatest(true);};
   showLatest(false);
@@ -252,15 +257,16 @@ function draw(fit){if(!hasMap())return;state.layer.clearLayers();const pts=visib
 }
 function download(){const points=visiblePoints();if(!points.length){setStatus('No hay registros seleccionados para exportar.');return;}const blob=new Blob([csv(state.operators,points,state.mode)],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ORION-'+(state.mode==='demo'?'DEMO-':'')+(state.live?'ultima-posicion':byId('orionFrom').value+'_'+byId('orionTo').value)+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
 function tick(){
-  if(!authorized())return;loadSites().catch(()=>{});renderDashboardMaps();
-  if(!allowed())return;mount();if(!el())return;loadStoredDemo();
+  if(!authorized()||!allowed())return;
+  if(!hasAssignedDemo()){loadStoredDemo();return;}
+  loadSites().catch(()=>{});renderDashboardMaps();mount();if(!el())return;
   const v=byId('bananeras')?.classList.contains('active')&&byId('bananeras')?.style.display!=='none';
   if(v&&!state.visible){state.visible=true;draw(true);}else if(!v)state.visible=false;
   if(v&&state.mode==='real'&&state.live&&!state.busy){const ops=currentOrion(),points=latestPoints(ops),sig=JSON.stringify([ops,points]);if(sig!==state.realSignature){state.realSignature=sig;setOperators(ops);state.points=points;render(false);}}
 }
 const exports={position,dateKey,bounds,validateDemo,csv,groupTracks,parseTelemetry};
 if(typeof module==='object'&&module.exports){module.exports=exports;return;}
-root.AmeliaOrion={renderDashboardMaps,importDemo(data){if(!authorized()||!allowed())throw Error('El módulo no está disponible.');mount();if(!el())throw Error('No se encontró la vista ORIÓN.');startDemo(validateDemo(data));}};
+root.AmeliaOrion={hasAssignedDemo,get renderDashboardMaps(){return hasAssignedDemo()?renderDashboardMaps:undefined;}};
 const boot=()=>{tick();setInterval(()=>{try{tick();}catch(e){console.warn('ORION:',e.message);}},2500);};
 root.addEventListener('tayu:client-access-ready',()=>{state.sitesLoaded=false;tick();});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
