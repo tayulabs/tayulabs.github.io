@@ -19,7 +19,7 @@
 <script type="module">
 import Keycloak from 'https://cdn.jsdelivr.net/npm/keycloak-js@26.2.4/lib/keycloak.js';
 
-const VERSION='20261226-orion-demo3';
+const VERSION='20261226-orion-track4';
 const keycloak=new Keycloak({url:'https://auth.tayulabs.com',realm:'tayu-platform',clientId:'tayu-dashboard'});
 window.__tayuEntryKeycloak=keycloak;
 const status=document.getElementById('status');
@@ -197,6 +197,12 @@ if(typeof refreshLiveTelemetry==='function')window.refreshLiveTelemetry=refreshL
 `;
 
   html=html.replace(modulePattern,openModuleScript+appCode+closeScript);
+
+  // The assigned historical example must not inherit a real-telemetry status message.
+  html=html.replace(
+    "const setStatus = text => integrationStatus.textContent = text;",
+    "const setStatus = text => integrationStatus.textContent = (window.AmeliaOrion?.hasAssignedDemo?.() && text === 'Conectado a la API: datos reales cargados.' ? 'Conectado a Amelia Cloud.' : text);\nwindow.__tayuOrionSyncStatus=()=>{if(window.AmeliaOrion?.hasAssignedDemo?.() && integrationStatus.textContent === 'Conectado a la API: datos reales cargados.')setStatus('Conectado a Amelia Cloud.');};"
+  );
 
   // ORION: the registered site belongs on the Dashboard map, even with no hardware.
   // Avoid interpreting a DOM element with id bananaSatelliteMap as a Leaflet instance.
