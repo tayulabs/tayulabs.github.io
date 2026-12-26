@@ -203,7 +203,12 @@ function applyStyles(){if(byId('orionHistoryStyle'))return;const style=document.
 #orionHistoryPanel .orion-kpi{padding:12px;border:1px solid var(--border,#aaa);border-radius:12px}
 #orionHistoryPanel .orion-kpi small{display:block;color:var(--muted,#666)}#orionHistoryPanel .orion-kpi b{font-size:20px}
 #orionHistoryPanel .orion-detail{margin-top:12px;line-height:1.6;font-size:13px}
-#orionHistoryPanel .orion-lot-controls{position:absolute;z-index:1000;right:10px;top:10px;background:var(--panel,#fff);color:var(--text,#18221b);border:1px solid #9aa69b;padding:9px;border-radius:9px;display:grid;gap:5px;width:min(220px,calc(100% - 65px));box-shadow:0 2px 10px #0003;font-size:12px;line-height:1.25}
+#orionHistoryPanel .orion-lot-control{position:relative;overflow:visible;margin-top:5px}
+#orionHistoryPanel .orion-lot-toggle{display:grid;place-items:center;width:30px;height:30px;padding:0;background:#fff;color:#222;cursor:pointer;border:2px solid #0003;border-radius:4px;box-sizing:content-box;box-shadow:0 1px 4px #0002}
+#orionHistoryPanel .orion-lot-toggle:hover,#orionHistoryPanel .orion-lot-toggle[aria-expanded="true"]{background:#f0f5ea;color:#385c28}
+#orionHistoryPanel .orion-lot-toggle:focus-visible{outline:2px solid #385c28;outline-offset:2px}
+#orionHistoryPanel .orion-lot-controls[hidden]{display:none!important}
+#orionHistoryPanel .orion-lot-controls{position:absolute;z-index:1000;left:calc(100% + 8px);top:0;background:var(--panel,#fff);color:var(--text,#18221b);border:1px solid #9aa69b;padding:9px;border-radius:9px;display:grid;gap:5px;width:min(220px,calc(100vw - 84px));box-shadow:0 2px 10px #0003;font-size:12px;line-height:1.25}
 #orionHistoryPanel .orion-lot-controls select,#orionHistoryPanel .orion-lot-controls input{font:inherit;width:100%;padding:6px;border:1px solid #aab5a8;border-radius:5px;background:var(--panel,#fff);color:inherit}
 #orionHistoryPanel .orion-lot-buttons{display:flex;flex-wrap:wrap;gap:4px}
 #orionHistoryPanel .orion-lot-buttons button{font:inherit;font-weight:600;padding:6px 7px;border-radius:5px;border:1px solid #afc1ad;background:var(--panel2,#f3f7f2);color:inherit;cursor:pointer}
@@ -280,7 +285,7 @@ function fitTracks(){
 function getColor(o){return color(state.custom.get(o.id),o.color);}
 function visiblePoints(){return state.points.filter(p=>state.selected.has(p.id));}
 function setOperators(ops,reset=false){const previous=new Set(state.operators.map(o=>o.id));state.operators=ops;if(reset)state.selected=new Set(ops.map(o=>o.id));else for(const o of ops)if(!previous.has(o.id))state.selected.add(o.id);}
-function updateMode(){byId('orionMode').dataset.mode=state.mode;byId('orionModeLabel').textContent=t(state.mode==='demo'?(state.demo?.exampleRevision===2?generatedLabel:replayLabel):'Telemetría · datos recibidos de los dispositivos');}
+function updateMode(){byId('orionMode').dataset.mode=state.mode;byId('orionModeLabel').textContent=t(state.mode==='demo'?([2,3].includes(state.demo?.exampleRevision)?generatedLabel:replayLabel):'Telemetría · datos recibidos de los dispositivos');}
 function startDemo(d,stored=null){
   state.modeEpoch++;state.demo=d;state.mode='demo';state.live=false;state.serverDemoSiteId=stored?.siteId||null;state.custom=new Map(stored?.colors||[]);state.focusedId=null;setOperators(d.operators,true);byId('orionFrom').value=dateKey(d.points[0].time);byId('orionTo').value=dateKey(d.points.at(-1).time);query();
 }
