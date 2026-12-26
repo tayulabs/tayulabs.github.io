@@ -52,7 +52,7 @@ function parseTelemetry(row,id){const p=row?.payload||{},xy=position(p),time=new
 const isOrion=d=>[d.profile_key,d.device_type,d.profile_name,d.name].some(x=>/ori[oó]n/i.test(String(x||'')));
 const api=()=>root.__tayuApi;
 const asArray=x=>Array.isArray(x)?x:[];
-const state={sites:[],sitesLoading:false,sitesLoaded:false,map:null,layer:null,demo:null,mode:'real',operators:[],points:[],selected:new Set(),custom:new Map(),busy:false,request:0,visible:false,realSignature:'',status:'',modeEpoch:0};
+const state={sites:[],sitesLoading:false,sitesLoaded:false,map:null,layer:null,demo:null,mode:'real',operators:[],points:[],selected:new Set(),custom:new Map(),busy:false,request:0,visible:false,realSignature:'',status:'',modeEpoch:0,savedDemo:null,savedDemoLoading:false,savedDemoLoaded:false,serverDemoSiteId:null,colorWrites:new Map()};
 const widgetMaps=new Map();
 const byId=id=>document.getElementById(id);
 const el=()=>byId('orionHistoryPanel');
@@ -69,12 +69,44 @@ async function loadSites(){
   try{
     const access=root.__tayuClientAccess,role=String(access.role||'').toLowerCase();
     let sites=asArray(access.sites);
+    if(!sites.length)try{sites=asArray(await api()('/dashboard/sites'));}catch(_){}
     if(!sites.length&&['owner','admin'].includes(role))try{sites=asArray(await api()('/client-admin/sites'));}catch(_){}
     if(!sites.length&&root.__tayuModuleEnabled?.('satellite'))try{sites=asArray(await api()('/satellite/sites'));}catch(_){}
     state.sites=sites.filter(s=>permittedSite(s)&&position(s)).map(s=>({...position(s),id:s.id,name:s.name||'Sitio',type:s.site_type,sector:s.site_sector}));
     state.sitesLoaded=true;
   }finally{state.sitesLoading=false;}
   renderDashboardMaps();if(state.map&&state.points.length===0)draw(true);
+}
+async function loadStoredDemo(){
+  if(!authorized()||!allowed()||!el()||state.savedDemoLoading||state.savedDemoLoaded||typeof api()!=='function')return;
+  state.savedDemoLoading=true;
+  try{
+    const response=await api()('/orion/demo');
+    if(response?.demo&&typeof response.site_id==='string'){
+      const parsed=validateDemo(response.demo);
+      const colors=new Map();
+      for(const o of parsed.operators){const c=response.colors?.[o.id];if(/^#[0-9a-f]{6}$/i.test(String(c)))colors.set(o.id,c);}
+      state.savedDemo={data:parsed,siteId:response.site_id,colors};
+      if(state.mode==='real')startDemo(parsed,state.savedDemo);
+      updateMode();
+    }
+    state.savedDemoLoaded=true;
+  }catch(error){
+    // Older API deployments do not yet offer private demo storage. Local import stays usable.
+    state.savedDemoLoaded=true;
+    console.warn('ORION demonstration service unavailable:',error?.message||'request failed');
+  }finally{state.savedDemoLoading=false;}
+}
+function persistDemoColor(id,value){
+  const siteId=state.serverDemoSiteId;
+  if(state.mode!=='demo'||!siteId||typeof root.__tayuApiPost!=='function')return;
+  const old=state.colorWrites.get(id)||Promise.resolve();
+  const write=old.catch(()=>{}).then(async()=>{
+    await root.__tayuApiPost('/orion/demo/color',{site_id:siteId,operator_id:id,color:value});
+    if(state.savedDemo?.siteId===siteId)state.savedDemo.colors.set(id,value);
+    if(state.serverDemoSiteId===siteId)setStatus('Color del operador guardado.');
+  }).catch(()=>{if(state.serverDemoSiteId===siteId)setStatus('El color cambió localmente; no fue posible guardarlo en el servidor.');});
+  state.colorWrites.set(id,write);
 }
 function currentOrion(){
   const ds=asArray(root.__tayuRealDevices).filter(isOrion);
@@ -148,7 +180,7 @@ function mount(){
     <label>Desde<input type="date" id="orionFrom"></label><label>Hasta<input type="date" id="orionTo"></label>
     <button type="button" class="btn" id="orionQuery">Consultar fechas</button><button type="button" class="btn ghost" id="orionCsv">Descargar CSV</button>
     <button type="button" class="btn ghost" id="orionImport">Cargar demo (JSON)</button><input type="file" accept=".json,application/json" id="orionFile" hidden>
-    <button type="button" class="btn ghost" id="orionExitDemo" hidden>Salir de demo</button></div>
+    <button type="button" class="btn ghost" id="orionSavedDemo" hidden>Abrir demo guardada</button><button type="button" class="btn ghost" id="orionExitDemo" hidden>Salir de demo</button></div>
     <p class="hint" id="orionStatus" role="status" aria-live="polite"></p>
     <div class="orion-kpis" id="orionKpis"></div>
     <div class="orion-grid"><div id="orionHistoryMap" class="orion-map"></div><div><h4>Operadores</h4><p class="hint">Activa o desactiva recorridos. Pulsa el círculo para cambiar el color.</p><div class="orion-list" id="orionList"></div><div class="orion-detail" id="orionDetail">Selecciona un operador.</div></div></div>
@@ -160,7 +192,8 @@ function mount(){
   byId('orionCsv').onclick=download;
   byId('orionImport').onclick=()=>byId('orionFile').click();
   byId('orionFile').onchange=async e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;try{if(f.size>12000000)throw Error('Archivo demasiado grande.');startDemo(validateDemo(JSON.parse(await f.text())));}catch(err){setStatus('No se cargó: '+err.message);}};
-  byId('orionExitDemo').onclick=()=>{state.modeEpoch++;state.mode='real';state.demo=null;state.custom.clear();state.selected.clear();state.realSignature='';byId('orionFrom').value=today;byId('orionTo').value=today;showLatest(true);};
+  byId('orionSavedDemo').onclick=()=>{if(state.savedDemo)startDemo(state.savedDemo.data,state.savedDemo);};
+  byId('orionExitDemo').onclick=()=>{state.modeEpoch++;state.mode='real';state.demo=null;state.serverDemoSiteId=null;state.custom.clear();state.selected.clear();state.realSignature='';byId('orionFrom').value=today;byId('orionTo').value=today;showLatest(true);};
   showLatest(false);
 }
 function setStatus(t){state.status=t;if(byId('orionStatus'))byId('orionStatus').textContent=t;}
@@ -168,9 +201,9 @@ function hasMap(){const host=byId('orionHistoryMap');if(!host||!root.L||!state.v
 function getColor(o){return color(state.custom.get(o.id),o.color);}
 function visiblePoints(){return state.points.filter(p=>state.selected.has(p.id));}
 function setOperators(ops,reset=false){const previous=new Set(state.operators.map(o=>o.id));state.operators=ops;if(reset)state.selected=new Set(ops.map(o=>o.id));else for(const o of ops)if(!previous.has(o.id))state.selected.add(o.id);}
-function updateMode(){byId('orionMode').dataset.mode=state.mode;byId('orionModeLabel').textContent=state.mode==='demo'?'DEMONSTRACIÓN · posiciones históricas reutilizadas, perfiles y batería simulados':'TELEMETRÍA · datos recibidos de los dispositivos';byId('orionExitDemo').hidden=state.mode!=='demo';byId('orionLive').hidden=state.mode==='demo';}
-function startDemo(d){
-  state.modeEpoch++;state.demo=d;state.mode='demo';state.live=false;state.custom.clear();setOperators(d.operators,true);byId('orionFrom').value=dateKey(d.points[0].time);byId('orionTo').value=dateKey(d.points.at(-1).time);query();
+function updateMode(){byId('orionMode').dataset.mode=state.mode;byId('orionModeLabel').textContent=state.mode==='demo'?'DEMONSTRACIÓN · posiciones históricas reutilizadas, perfiles y batería simulados':'TELEMETRÍA · datos recibidos de los dispositivos';byId('orionExitDemo').hidden=state.mode!=='demo';byId('orionLive').hidden=state.mode==='demo';byId('orionSavedDemo').hidden=!state.savedDemo||state.serverDemoSiteId===state.savedDemo.siteId;}
+function startDemo(d,stored=null){
+  state.modeEpoch++;state.demo=d;state.mode='demo';state.live=false;state.serverDemoSiteId=stored?.siteId||null;state.custom=new Map(stored?.colors||[]);setOperators(d.operators,true);byId('orionFrom').value=dateKey(d.points[0].time);byId('orionTo').value=dateKey(d.points.at(-1).time);query();
 }
 function showLatest(fit){state.modeEpoch++;state.mode='real';const ops=currentOrion();setOperators(ops,!state.operators.length);state.points=latestPoints(ops);state.realSignature=JSON.stringify(state.points);state.live=true;setStatus(state.points.length?'Última posición recibida de cada equipo.':'No hay telemetría GPS de ORIÓN disponible.');render(fit);}
 async function query(){
@@ -198,7 +231,7 @@ function render(fit){if(!el())return;updateMode();const ops=state.operators,pts=
   const list=byId('orionList');list.innerHTML='';
   for(const o of ops){const records=state.points.filter(p=>p.id===o.id),last=records.reduce((a,p)=>!a||p.time>a.time?p:a,null);const row=document.createElement('div');row.className='orion-row';
     const check=document.createElement('input');check.type='checkbox';check.checked=state.selected.has(o.id);check.setAttribute('aria-label','Mostrar recorrido '+o.name);check.onchange=()=>{if(check.checked)state.selected.add(o.id);else state.selected.delete(o.id);render(false);};
-    const picker=document.createElement('input');picker.type='color';picker.className='orion-color';picker.value=getColor(o);picker.setAttribute('aria-label','Color de '+o.name);picker.oninput=()=>{state.custom.set(o.id,picker.value);draw(false);};
+    const picker=document.createElement('input');picker.type='color';picker.className='orion-color';picker.value=getColor(o);picker.setAttribute('aria-label','Color de '+o.name);picker.oninput=()=>{state.custom.set(o.id,picker.value);draw(false);};picker.onchange=()=>{persistDemoColor(o.id,picker.value);};
     const btn=document.createElement('button');btn.type='button';btn.innerHTML='<b>'+esc(o.name)+'</b><br><small>'+esc(o.id)+'</small>';btn.onclick=()=>focus(o);
     const stat=document.createElement('span');stat.textContent=last?.battery==null?'—':last.battery+'%';
     row.append(check,picker,btn,stat);list.append(row);
@@ -220,7 +253,7 @@ function draw(fit){if(!hasMap())return;state.layer.clearLayers();const pts=visib
 function download(){const points=visiblePoints();if(!points.length){setStatus('No hay registros seleccionados para exportar.');return;}const blob=new Blob([csv(state.operators,points,state.mode)],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ORION-'+(state.mode==='demo'?'DEMO-':'')+(state.live?'ultima-posicion':byId('orionFrom').value+'_'+byId('orionTo').value)+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
 function tick(){
   if(!authorized())return;loadSites().catch(()=>{});renderDashboardMaps();
-  if(!allowed())return;mount();if(!el())return;
+  if(!allowed())return;mount();if(!el())return;loadStoredDemo();
   const v=byId('bananeras')?.classList.contains('active')&&byId('bananeras')?.style.display!=='none';
   if(v&&!state.visible){state.visible=true;draw(true);}else if(!v)state.visible=false;
   if(v&&state.mode==='real'&&state.live&&!state.busy){const ops=currentOrion(),points=latestPoints(ops),sig=JSON.stringify([ops,points]);if(sig!==state.realSignature){state.realSignature=sig;setOperators(ops);state.points=points;render(false);}}
