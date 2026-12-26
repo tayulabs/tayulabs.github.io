@@ -19,7 +19,7 @@
 <script type="module">
 import Keycloak from 'https://cdn.jsdelivr.net/npm/keycloak-js@26.2.4/lib/keycloak.js';
 
-const VERSION='20261226-orion-demo2';
+const VERSION='20261226-orion-demo3';
 const keycloak=new Keycloak({url:'https://auth.tayulabs.com',realm:'tayu-platform',clientId:'tayu-dashboard'});
 window.__tayuEntryKeycloak=keycloak;
 const status=document.getElementById('status');
@@ -202,8 +202,10 @@ if(typeof refreshLiveTelemetry==='function')window.refreshLiveTelemetry=refreshL
   // Avoid interpreting a DOM element with id bananaSatelliteMap as a Leaflet instance.
   html=html.replace(
     'function renderDashboardMapWidget(){',
-    'function renderDashboardMapWidget(){if(window.AmeliaOrion?.renderDashboardMaps){window.AmeliaOrion.renderDashboardMaps();return;}'
+    'function renderDashboardMapWidget(){if(window.AmeliaOrion?.hasAssignedDemo?.()){window.AmeliaOrion.renderDashboardMaps();return;}'
   );
+  // Keep the original map for unassigned accounts and release it only for an assigned demo.
+  html=html.replace('const m=L.map(el,{zoomControl:true}).setView(GYE,13);','const m=L.map(el,{zoomControl:true}).setView(GYE,13);el.__tayuLegacyLeaflet=m;');
   html=html.replace('if(window.bananaSatelliteMap){','if(typeof window.bananaSatelliteMap?.invalidateSize==="function"){');
   html=html.replace('if(!window.bananaSatelliteMap)return;','if(typeof window.bananaSatelliteMap?.removeLayer!=="function")return;');
   html=html.replace('if(!x||!window.bananaSatelliteMap)return;','if(!x||typeof window.bananaSatelliteMap?.setView!=="function")return;');
